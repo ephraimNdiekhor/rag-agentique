@@ -27,5 +27,8 @@ jobs:
 
             - name: Format check (ruff)
               run: ruff format --check .
+            - name: Install tesseract-ocr
+              run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-fra
+
             - name: Tests
               run: pytest
