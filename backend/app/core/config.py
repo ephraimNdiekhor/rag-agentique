@@ -1,12 +1,20 @@
 from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL, make_url
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_name: str = "RAG Agentique"
-    database_url: str = "postgresql://rag:rag@localhost:5433/rag"
+    # PostgreSQL — aucun mot de passe par défaut : POSTGRES_PASSWORD vient de backend/.env.
+    # DATABASE_URL, s'il est fourni, est prioritaire (ex. base hébergée).
+    database_url: SecretStr = SecretStr("")
+    postgres_user: str = "rag"
+    postgres_password: SecretStr = SecretStr("")
+    postgres_host: str = "localhost"
+    postgres_port: int = 5433
+    postgres_db: str = "rag"
     qdrant_url: str = "http://localhost:6333"
     redis_url: str = "redis://localhost:6379/0"
     ollama_url: str = "http://localhost:11434"
@@ -78,6 +86,22 @@ class Settings(BaseSettings):
         if not self.celery_result_backend:
             self.celery_result_backend = self.redis_url
         return self
+
+    @property
+    def sqlalchemy_url(self) -> URL:
+        """URL de connexion (driver psycopg). Construite par SQLAlchemy : les caractères
+        spéciaux d'un mot de passe fort (@ : / %) sont échappés correctement."""
+        explicit = self.database_url.get_secret_value()
+        if explicit:
+            return make_url(explicit).set(drivername="postgresql+psycopg")
+        return URL.create(
+            "postgresql+psycopg",
+            username=self.postgres_user,
+            password=self.postgres_password.get_secret_value() or None,
+            host=self.postgres_host,
+            port=self.postgres_port,
+            database=self.postgres_db,
+        )
 
 
 settings = Settings()

@@ -9,11 +9,11 @@ Documentation de conception : [`docs/`](docs/) (cahier des charges, architecture
 ## Démarrage
 
 ```bash
-# 1. Infra : PostgreSQL, Qdrant, Redis
-docker compose -f infra/docker-compose.yml up -d
-
-# 2. Configuration : renseigner GROQ_API_KEY (console.groq.com)
+# 1. Configuration : renseigner POSTGRES_PASSWORD (choisi par vous) et GROQ_API_KEY
 cp .env.example backend/.env
+
+# 2. Infra : PostgreSQL, Qdrant, Redis (lit le mot de passe dans backend/.env)
+docker compose --env-file backend/.env -f infra/docker-compose.yml up -d
 
 # 3. Backend
 cd backend
@@ -25,6 +25,16 @@ uvicorn app.main:app --reload
 
 `backend/.env` doit se trouver dans `backend/` : c'est le dossier d'où l'API et le worker
 sont lancés.
+
+### Secrets
+
+- Aucun mot de passe n'est versionné : `POSTGRES_PASSWORD` et `GROQ_API_KEY` n'existent que dans
+  `backend/.env`, ignoré par Git. Sans `POSTGRES_PASSWORD`, Compose refuse de démarrer.
+- PostgreSQL n'applique `POSTGRES_PASSWORD` qu'à la **création** du volume. Pour changer le mot
+  de passe d'une base existante : `ALTER ROLE rag WITH PASSWORD '...'` (via `psql` dans le
+  conteneur), puis mettre à jour `backend/.env`.
+- PostgreSQL, Qdrant, Redis et Ollama n'écoutent que sur `127.0.0.1` : rien n'est exposé sur le
+  réseau local (Qdrant et Redis n'ont pas d'authentification).
 
 ### Qui fait quoi
 

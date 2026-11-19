@@ -20,7 +20,8 @@ config = context.config
 # on fournit l'URL depuis la config (jamais de secret dans alembic.ini)
 config.set_main_option(
     "sqlalchemy.url",
-    settings.database_url.replace("postgresql://", "postgresql+psycopg://"),
+    # % doublé : configparser interprète % (mot de passe fort possible)
+    settings.sqlalchemy_url.render_as_string(hide_password=False).replace("%", "%%"),
 )
 
 # Interpret the config file for Python logging.

@@ -4,7 +4,42 @@ on:
     pull_request:
     
 jobs:
+    secrets:
+        # Bloquant : aucun secret ne doit entrer dans le dépôt.
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Aucun mot de passe en clair dans la config versionnée
+              run: |
+                  set -e
+                  fail=0
+                  # Compose : toute valeur *PASSWORD* doit venir d'une variable ${...}
+                  if grep -nE '^\s*[A-Z_]*PASSWORD[A-Z_]*:\s*[^$[:space:]]' infra/*.yml; then
+                      echo "::error::Mot de passe en clair dans docker-compose"; fail=1
+                  fi
+                  # .env.example : secrets toujours vides
+                  if grep -nE '^\s*[A-Z_]*(PASSWORD|API_KEY|SECRET|TOKEN)[A-Z_]*=\S' .env.example; then
+                      echo "::error::Secret renseigné dans .env.example"; fail=1
+                  fi
+                  # URL avec identifiants en clair (hors commentaires ; tests/ = URL factices, couverts par gitleaks)
+                  if grep -rnE '^[^#]*://[^:/@ ]+:[^@ $]+@' --exclude-dir=tests --include=*.yml --include=*.py \
+                       --include=*.ini --include=.env.example . ; then
+                      echo "::error::URL contenant un mot de passe"; fail=1
+                  fi
+                  # Aucun fichier .env réel suivi par Git
+                  if git ls-files | grep -E '(^|/)\.env$'; then
+                      echo "::error::Fichier .env commité"; fail=1
+                  fi
+                  exit $fail
+
+            - name: Scan gitleaks (clés API, tokens, mots de passe)
+              run: |
+                  docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.18.4 \
+                      detect --source /repo --no-git --redact --verbose
+
     backend:
+        needs: secrets
         runs-on: ubuntu-latest
         defaults:
             run:

@@ -7,7 +7,7 @@ from app.core.config import settings
 
 # psycopg v3 impose le driver "postgresql+psycopg://"
 engine = create_engine(
-    settings.database_url.replace("postgresql://", "postgresql+psycopg://"),
+    settings.sqlalchemy_url,
     pool_pre_ping=True,  # teste la connexion avant de l'utiliser (évite les connexions mortes)
 )
 
