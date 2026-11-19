@@ -15,7 +15,7 @@ class OllamaEmbeddingProvider(EmbeddingProvider):
         batch_size: int | None = None,
         client: httpx.Client | None = None,
     ) -> None:
-        self._model = model or settings.embedding_model
+        self._model = model or settings.ollama_embedding_model
         self._dimension = dimension or settings.embedding_dim
         self._batch_size = batch_size or settings.embedding_batch_size
         self._client = client or httpx.Client(

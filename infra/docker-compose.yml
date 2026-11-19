@@ -1,8 +1,8 @@
 name: rag-agentique
 
 # Démarrage : docker compose -f infra/docker-compose.yml up -d
-# Ollama tourne ici dans Docker (aucune installation locale). Au premier lancement,
-# le service `ollama-init` télécharge les modèles dans le volume `ollama_data`.
+# Par défaut : LLM = Groq (API en ligne), embeddings = fastembed (local, dans le backend).
+# Ollama est optionnel : docker compose -f infra/docker-compose.yml --profile ollama up -d
 
 services:
   postgres:
@@ -27,26 +27,28 @@ services:
     image: redis:latest
     ports: ["6379:6379"]
 
+  # --- Optionnel : LLM / embeddings locaux (profil "ollama", plusieurs Go) ---
   ollama:
     image: ollama/ollama:latest
+    profiles: ["ollama"]
     ports: ["11434:11434"]
     volumes: ["ollama_data:/root/.ollama"]
     environment:
-      OLLAMA_KEEP_ALIVE: 30m  # garde le modèle chargé entre deux requêtes
+      OLLAMA_KEEP_ALIVE: 30m
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 10s
       retries: 10
-    # GPU NVIDIA (optionnel) : décommenter si le NVIDIA Container Toolkit est installé.
+    # GPU NVIDIA : décommenter si le NVIDIA Container Toolkit est installé.
     # deploy:
     #   resources:
     #     reservations:
     #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
 
-  # Télécharge les modèles une fois (déjà présents = rien à refaire), puis s'arrête.
-  # Avec LLM_PROVIDER=groq, seul bge-m3 est nécessaire : OLLAMA_PULL_MODELS="bge-m3".
+  # Télécharge les modèles Ollama une fois, puis s'arrête.
   ollama-init:
     image: ollama/ollama:latest
+    profiles: ["ollama"]
     depends_on:
       ollama: { condition: service_healthy }
     environment:
@@ -66,14 +68,17 @@ services:
       QDRANT_URL: http://qdrant:6333
       OLLAMA_URL: http://ollama:11434
       STORAGE_DIR: /data/storage
-    volumes: ["../backend/storage:/data/storage"]
+      FASTEMBED_CACHE_DIR: /data/fastembed  # modèle d'embedding conservé entre redémarrages
+    volumes:
+      - ../backend/storage:/data/storage
+      - fastembed_cache:/data/fastembed
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }
       qdrant: { condition: service_started }
-      ollama-init: { condition: service_completed_successfully }
 
 volumes:
   pgdata:
   qdrant_data:
   ollama_data:
+  fastembed_cache:

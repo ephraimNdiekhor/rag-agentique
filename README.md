@@ -1,21 +1,19 @@
 # RAG Agentique
 
 Plateforme RAG documentaire : ingestion de PDF, recherche sémantique et réponses sourcées
-(document + page). Backend FastAPI + SQLAlchemy 2.0, PostgreSQL, Qdrant, Redis/Celery, Ollama.
+(document + page). Backend FastAPI + SQLAlchemy 2.0, PostgreSQL, Qdrant, Redis/Celery.
+LLM : **Groq** (en ligne). Embeddings : **fastembed** (local, dans le backend).
 
 Documentation de conception : [`docs/`](docs/) (cahier des charges, architecture, MERISE).
 
 ## Démarrage
 
-Toute l'infrastructure tourne dans Docker, **Ollama compris** : aucune installation locale
-d'Ollama n'est nécessaire.
-
 ```bash
-# 1. Infra : PostgreSQL, Qdrant, Redis, Ollama (+ téléchargement des modèles)
+# 1. Infra : PostgreSQL, Qdrant, Redis
 docker compose -f infra/docker-compose.yml up -d
 
-# 2. Configuration
-cp .env.example backend/.env        # puis ajuster si besoin
+# 2. Configuration : renseigner GROQ_API_KEY (console.groq.com)
+cp .env.example backend/.env
 
 # 3. Backend
 cd backend
@@ -25,36 +23,34 @@ alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-Au premier `up`, le service `ollama-init` télécharge `bge-m3` (embeddings, ~1,2 Go) et
-`qwen2.5:7b` (LLM, ~4,7 Go) dans le volume `ollama_data`, puis s'arrête. Suivre la progression :
+`backend/.env` doit se trouver dans `backend/` : c'est le dossier d'où l'API et le worker
+sont lancés.
+
+### Qui fait quoi
+
+| Rôle | Fournisseur par défaut | Où |
+|---|---|---|
+| Génération des réponses, décisions de l'agent | Groq `llama-3.3-70b-versatile` | API en ligne |
+| Embeddings (PDF et questions) | fastembed `Qwen/Qwen3-Embedding-0.6B-Q` (dim 1024) | Local, CPU, ONNX |
+
+Groq ne fournit pas d'embeddings : ils sont calculés localement par fastembed, sans Docker
+ni service supplémentaire. Le modèle (~1,1 Go) est téléchargé **une seule fois**, au premier
+upload ou à la première recherche, dans `backend/.cache/fastembed`.
+
+Changer de modèle d'embedding change la géométrie des vecteurs : il faut alors vider la
+collection Qdrant et réingérer les documents (et ajuster `EMBEDDING_DIM` si la dimension diffère).
+
+### Option : tout en local avec Ollama
+
+Pour se passer de Groq (plusieurs Go de modèles) :
 
 ```bash
-docker compose -f infra/docker-compose.yml logs -f ollama-init
+docker compose -f infra/docker-compose.yml --profile ollama up -d
 ```
 
-Les modèles sont conservés dans le volume : les lancements suivants ne retéléchargent rien.
-
-### LLM en ligne avec Groq
-
-Pour utiliser Groq à la place du LLM local, dans `backend/.env` :
-
-```env
-LLM_PROVIDER=groq
-GROQ_API_KEY=...            # console.groq.com
-GROQ_MODEL=llama-3.3-70b-versatile
-```
-
-Groq ne fournit pas d'embeddings : le conteneur Ollama reste nécessaire pour `bge-m3`.
-Pour ne pas télécharger le LLM local :
-
-```bash
-OLLAMA_PULL_MODELS=bge-m3 docker compose -f infra/docker-compose.yml up -d
-```
-
-### GPU
-
-Ollama tourne sur CPU par défaut. Avec une carte NVIDIA et le NVIDIA Container Toolkit,
-décommenter le bloc `deploy` du service `ollama` dans `infra/docker-compose.yml`.
+puis dans `backend/.env` : `LLM_PROVIDER=ollama` et, pour les embeddings,
+`EMBEDDING_PROVIDER=ollama`. Le service `ollama-init` télécharge les modèles listés dans
+`OLLAMA_PULL_MODELS` (par défaut `bge-m3 qwen2.5:7b`).
 
 ## Worker d'ingestion
 

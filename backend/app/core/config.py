@@ -26,20 +26,26 @@ class Settings(BaseSettings):
     chunk_size_tokens: int = 600
     chunk_overlap_tokens: int = 100
 
-    # Embeddings (P2) — bge-m3 servi par le conteneur Ollama (infra/docker-compose.yml)
-    embedding_model: str = "bge-m3"
+    # Embeddings (P2) — "fastembed" (local, ONNX, dans le backend) ou "ollama" (conteneur)
+    embedding_provider: str = "fastembed"
     embedding_dim: int = 1024  # verrouillé à la création de la collection Qdrant
-    embedding_batch_size: int = 32
+    embedding_batch_size: int = 16
     embedding_timeout_s: float = 120.0
+    # fastembed : modèle téléchargé une fois (~1,1 Go) dans fastembed_cache_dir.
+    # Plus léger (0,5 Go, moins précis, dim 256) : minishlab/potion-multilingual-128M
+    fastembed_model: str = "Qwen/Qwen3-Embedding-0.6B-Q"
+    fastembed_cache_dir: str = "./.cache/fastembed"
+    # Ollama (optionnel, profil docker "ollama")
+    ollama_embedding_model: str = "bge-m3"
 
     # Qdrant / retriever (P2)
     qdrant_collection: str = "document_chunks"
     retrieval_top_k: int = 5
     retrieval_max_top_k: int = 20
 
-    # LLM / RAG simple (P3) — fournisseur : "ollama" (conteneur Docker) ou "groq" (en ligne)
-    llm_provider: str = "ollama"
-    llm_model: str = "qwen2.5:7b"  # modèle Ollama
+    # LLM / RAG simple (P3) — fournisseur : "groq" (en ligne) ou "ollama" (conteneur Docker)
+    llm_provider: str = "groq"
+    llm_model: str = "qwen2.5:7b"  # modèle Ollama (si llm_provider=ollama)
     llm_temperature: float = 0.1
     llm_max_tokens: int = 1024
     # Groq (API compatible OpenAI). La clé ne doit jamais être commitée.
@@ -49,7 +55,8 @@ class Settings(BaseSettings):
     llm_num_ctx: int = 8192
     llm_timeout_s: float = 180.0
     # Score cosinus minimal du meilleur passage ; en dessous → abstention sans appel LLM.
-    rag_min_score: float = 0.35
+    # Calibré pour Qwen3-Embedding : hors sujet ~0,27, pertinent >= 0,36.
+    rag_min_score: float = 0.30
 
     # Agent RAG (P4) — garde-fous : toute boucle est bornée
     agent_max_iterations: int = 3  # tours recherche -> évaluation

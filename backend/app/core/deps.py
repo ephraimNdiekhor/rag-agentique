@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 
+from app.adapters.embeddings.fastembed import FastEmbedProvider
 from app.adapters.embeddings.ollama import OllamaEmbeddingProvider
 from app.adapters.llm.groq import GroqLLMProvider
 from app.adapters.llm.ollama import OllamaLLMProvider
@@ -19,9 +20,18 @@ def get_storage() -> FileStorage:
     return LocalFileStorage()
 
 
+def build_embedder(provider: str | None = None) -> EmbeddingProvider:
+    name = (provider or settings.embedding_provider).lower()
+    if name == "fastembed":
+        return FastEmbedProvider()
+    if name == "ollama":
+        return OllamaEmbeddingProvider()
+    raise ValueError(f"EMBEDDING_PROVIDER inconnu : {name!r} (attendu : fastembed | ollama)")
+
+
 @lru_cache
 def get_embedder() -> EmbeddingProvider:
-    return OllamaEmbeddingProvider()
+    return build_embedder()
 
 
 @lru_cache
