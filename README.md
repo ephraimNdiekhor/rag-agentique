@@ -79,14 +79,27 @@ Un échec ne laisse ni chunks ni vecteurs ; un rejeu ne crée aucun doublon.
 | `GET` | `/documents/{id}/status` | Statut, pages, nombre de chunks, job |
 | `DELETE` | `/documents/{id}` | Suppression cohérente : Qdrant, fichier, PostgreSQL (409 si ingestion en cours) |
 | `POST` | `/search` | Recherche sémantique top-K filtrée (`query`, `top_k`, `workspace_id`, `document_ids`) |
-| `POST` | `/chat` | RAG simple : réponse citée ou abstention (`question`, `conversation_id`, filtres) |
+| `POST` | `/chat` | Réponse citée ou abstention (`question`, `mode`: `simple` \| `agentic`, `conversation_id`, filtres) |
 | `GET` | `/conversations/{id}` | Historique d'une conversation et de ses citations |
+| `GET` | `/agent-runs/{id}` | Journal d'un run agentique : décisions, recherches, consommation |
 
 Documentation interactive : <http://localhost:8000/docs>.
 
 Le chat refuse de répondre (`abstained: true`) quand aucun passage n'est assez proche
 (`RAG_MIN_SCORE`), quand le LLM juge le contexte insuffisant, ou quand la réponse ne cite
 aucune source valide.
+
+## RAG agentique (`mode: "agentic"`)
+
+Agent LangGraph : `analyze → plan → retrieve → evaluate → (retrieve | generate)`.
+Il découpe les questions complexes en sous-requêtes, relance des recherches si le contexte
+est insuffisant, puis génère avec les mêmes règles de citation et d'abstention que le RAG simple.
+
+Garde-fous (variables `AGENT_*`) : 3 tours de recherche, 4 sous-requêtes par tour,
+6 appels LLM (dont un toujours réservé à la réponse), 10 recherches, 24 000 tokens et 90 s
+au maximum. Le LLM ne fournit que du texte de requête : le périmètre d'accès (workspace,
+documents) est figé par le backend et ne peut pas être élargi. Chaque run est journalisé
+dans `agent_runs` et `retrieval_logs`, même en cas d'échec.
 
 ## Évaluation baseline
 
@@ -96,6 +109,7 @@ Corpus ingéré au préalable, puis :
 cd backend
 python -m scripts.eval_baseline eval/questions.example.jsonl            # retrieval + RAG
 python -m scripts.eval_baseline eval/questions.example.jsonl --no-llm   # retrieval seul
+python -m scripts.eval_baseline eval/questions.example.jsonl --mode agentic  # agent P4
 ```
 
 Mesures : Recall@K, MRR, taux de réponse, abstention correcte hors corpus,

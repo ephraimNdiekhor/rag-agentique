@@ -51,6 +51,15 @@ class Settings(BaseSettings):
     # Score cosinus minimal du meilleur passage ; en dessous → abstention sans appel LLM.
     rag_min_score: float = 0.35
 
+    # Agent RAG (P4) — garde-fous : toute boucle est bornée
+    agent_max_iterations: int = 3  # tours recherche -> évaluation
+    agent_max_subqueries: int = 4  # sous-requêtes par tour
+    agent_max_llm_calls: int = 6  # analyse + évaluations + génération
+    agent_max_tool_calls: int = 10  # appels au retriever
+    agent_max_total_tokens: int = 24000
+    agent_timeout_s: float = 90.0
+    agent_max_context_passages: int = 8  # passages transmis à la génération
+
     # Celery (vide => même Redis que redis_url)
     celery_broker_url: str = ""
     celery_result_backend: str = ""

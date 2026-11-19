@@ -15,6 +15,7 @@ import statistics
 import sys
 from pathlib import Path
 
+from app.agent.graph import AgenticRag
 from app.core.db import SessionLocal
 from app.core.deps import get_embedder, get_llm, get_vector_store
 from app.evaluation.metrics import (
@@ -25,7 +26,7 @@ from app.evaluation.metrics import (
     recall_at_k,
     reciprocal_rank,
 )
-from app.services.rag import SimpleRag
+from app.services.rag import RagAnswer, SimpleRag
 from app.services.retrieval import Retriever
 
 
@@ -39,13 +40,30 @@ def main() -> int:
     parser.add_argument("questions", type=Path)
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--no-llm", action="store_true", help="retrieval seulement")
+    parser.add_argument(
+        "--mode", choices=["simple", "agentic"], default="simple", help="RAG simple ou agent (P4)"
+    )
     args = parser.parse_args()
 
     db = SessionLocal()
     retriever = Retriever(db, get_embedder(), get_vector_store())
-    rag = None if args.no_llm else SimpleRag(retriever, get_llm())
+    rag = None
+    if not args.no_llm:
+        if args.mode == "agentic":
+            agent = AgenticRag(retriever, get_llm())
+
+            def rag_answer(question: str, top_k: int) -> RagAnswer:
+                return agent.run(question, top_k=top_k).answer
+        else:
+            simple = SimpleRag(retriever, get_llm())
+
+            def rag_answer(question: str, top_k: int) -> RagAnswer:
+                return simple.answer(question, top_k=top_k)
+
+        rag = rag_answer
 
     recalls, rrs, cit_acc, latencies, tokens = [], [], [], [], []
+    tool_calls: list[int] = []
     answered_ok = abstained_ok = n_in = n_out = 0
     for row in load(args.questions):
         expected = [Expected(e["filename"], frozenset(e.get("pages", []))) for e in row["expected"]]
@@ -63,8 +81,9 @@ def main() -> int:
 
         if rag is None:
             continue
-        ans = rag.answer(row["question"], top_k=args.top_k)
+        ans = rag(row["question"], args.top_k)
         latencies.append(ans.latency_ms)
+        tool_calls.append(ans.diagnostics.get("tool_calls", 1))
         tokens.append((ans.prompt_tokens or 0) + (ans.completion_tokens or 0))
         if in_corpus and not ans.abstained:
             answered_ok += 1
@@ -85,6 +104,8 @@ def main() -> int:
     }
     if rag is not None:
         report |= {
+            "mode": args.mode,
+            "searches_per_question_mean": round(mean(tool_calls), 2) if tool_calls else None,
             "answer_rate_in_corpus": round(answered_ok / n_in, 3) if n_in else None,
             "correct_abstention_rate": round(abstained_ok / n_out, 3) if n_out else None,
             "citation_accuracy": round(mean(cit_acc), 3) if cit_acc else None,

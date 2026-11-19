@@ -24,7 +24,7 @@ Règles impératives :
 5. Réponse concise et structurée ; ne cite jamais une source inexistante."""
 
 
-def _escape(text: str) -> str:
+def escape_untrusted(text: str) -> str:
     # Empêche un document de fermer la balise et d'injecter du texte « hors source ».
     return text.replace("</source", "</ source").replace("<source", "< source")
 
@@ -33,10 +33,10 @@ def format_sources(passages: list[RetrievedChunk]) -> str:
     blocks = []
     for i, p in enumerate(passages):
         pages = f"{p.page_start}" if p.page_start == p.page_end else f"{p.page_start}-{p.page_end}"
-        name = _escape(p.filename).replace('"', "'")
+        name = escape_untrusted(p.filename).replace('"', "'")
         blocks.append(
             f'<source id="{source_label(i)}" document="{name}" pages="{pages}">\n'
-            f"{_escape(p.content)}\n</source>"
+            f"{escape_untrusted(p.content)}\n</source>"
         )
     return "\n\n".join(blocks)
 
