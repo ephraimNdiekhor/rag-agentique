@@ -1,0 +1,4 @@
+{"question": "Combien de jours de congés payés sont accordés par an ?", "expected": [{"filename": "reglement_interieur.pdf", "pages": [3]}]}
+{"question": "Quel est le délai de remboursement des notes de frais ?", "expected": [{"filename": "politique_frais.pdf", "pages": [2]}]}
+{"question": "Quelle est la longueur minimale d'un mot de passe ?", "expected": [{"filename": "charte_securite.pdf"}]}
+{"question": "Quelle est la capitale de l'Australie ?", "expected": []}
